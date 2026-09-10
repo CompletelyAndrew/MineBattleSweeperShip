@@ -81,6 +81,10 @@
     background:var(--panel); border:1px solid var(--panel-border); border-radius:8px;
     padding:7px 16px; font-size:12px; color:var(--ink-dim); letter-spacing:0.03em;
     pointer-events:none; white-space:nowrap;
+    transition:color .2s, border-color .2s;
+  }
+  #hint.warn{
+    color:var(--danger); border-color:var(--danger);
   }
 
   #overlay{
@@ -115,6 +119,83 @@
     text-transform:uppercase;
   }
   #title-block .t span{ color:var(--accent); }
+
+  #btn-help{
+    width:34px; padding:0; font-size:15px;
+  }
+
+  #tutorial{
+    position:absolute; inset:0;
+    background:rgba(8,10,15,0.9);
+    display:flex; align-items:center; justify-content:center;
+    backdrop-filter: blur(3px);
+    z-index:20;
+  }
+  #tutorial.hidden{ display:none; }
+  #tutorial .card{
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:14px;
+    padding:28px 32px; max-width:640px; width:92vw;
+    max-height:88vh; overflow-y:auto;
+  }
+  #tutorial h1{
+    font-size:22px; letter-spacing:0.08em; margin:0 0 4px 0; text-transform:uppercase;
+  }
+  #tutorial h1 span{ color:var(--accent); }
+  #tutorial .sub{
+    color:var(--ink-dim); font-size:13px; margin:0 0 22px 0;
+  }
+  #tutorial .steps{
+    display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:22px;
+  }
+  @media (max-width: 520px){
+    #tutorial .steps{ grid-template-columns:1fr; }
+  }
+  #tutorial .step{
+    display:flex; gap:12px; align-items:flex-start;
+    background:rgba(255,255,255,0.02);
+    border:1px solid var(--panel-border);
+    border-radius:10px; padding:12px;
+  }
+  #tutorial .step .n{
+    flex:0 0 auto;
+    width:22px; height:22px; border-radius:50%;
+    background:var(--accent-dim); color:#eafffa;
+    font-size:12px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #tutorial .step .icon-row{
+    display:flex; align-items:center; gap:4px; margin-bottom:6px;
+  }
+  #tutorial .step p{
+    margin:0; font-size:13px; line-height:1.45; color:var(--ink);
+  }
+  #tutorial .mini-shape{
+    display:inline-block; width:14px; height:14px; flex:0 0 auto;
+  }
+  #tutorial .mini-shape.circle{ border-radius:50%; border:2px solid var(--circle); }
+  #tutorial .mini-shape.square{ border:2px solid var(--square); }
+  #tutorial .mini-shape.triangle{
+    width:0; height:0; border:none;
+    border-left:7px solid transparent; border-right:7px solid transparent;
+    border-bottom:13px solid var(--triangle);
+  }
+  #tutorial .mini-ring{
+    width:14px; height:14px; border-radius:50%;
+    border:2px solid var(--danger);
+    box-shadow:0 0 6px var(--danger);
+  }
+  #tutorial .mini-arrow{ color:var(--accent); font-size:15px; }
+  #tutorial .legend{
+    display:flex; flex-wrap:wrap; gap:14px; margin-bottom:22px;
+    padding:12px; background:rgba(255,255,255,0.02); border-radius:10px;
+    border:1px solid var(--panel-border);
+  }
+  #tutorial .legend .item{
+    display:flex; align-items:center; gap:7px; font-size:12px; color:var(--ink-dim);
+  }
+  #tutorial .footer{
+    display:flex; justify-content:flex-end;
+  }
 </style>
 </head>
 <body>
@@ -133,6 +214,7 @@
       </div>
     </div>
     <div id="controls">
+      <button id="btn-help" title="How to play">?</button>
       <button id="btn-clear">Clear Route</button>
       <button id="btn-pause">Pause</button>
       <button id="btn-restart">Restart</button>
@@ -142,6 +224,64 @@
   <div id="title-block"><div class="t">Line<span>Load</span></div></div>
 
   <div id="hint">Drag between hubs to draw a route &middot; drag back over a stop to trim it</div>
+
+  <div id="tutorial">
+    <div class="card">
+      <h1>Line<span>Load</span></h1>
+      <p class="sub">You run a delivery network. Keep it moving before it chokes.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="n">1</div>
+          <div>
+            <div class="icon-row">
+              <span class="mini-shape square"></span>
+              <span class="mini-arrow">&rarr;</span>
+              <span class="mini-shape triangle"></span>
+            </div>
+            <p>Every hub produces parcels for <strong>other-shaped</strong> hubs. The queued icons under a hub show where its parcels need to go.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">2</div>
+          <div>
+            <div class="icon-row">
+              <span class="mini-shape circle"></span>
+              <span class="mini-arrow">&#8213;&#8213;</span>
+              <span class="mini-shape square"></span>
+            </div>
+            <p><strong>Drag from hub to hub</strong> to draw one route. Drag back over a stop you already added to trim the route.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">3</div>
+          <div>
+            <div class="icon-row">
+              <span class="mini-arrow" style="font-size:13px;">&#9654;</span>
+            </div>
+            <p>A carrier shuttles back and forth along your route, automatically picking up and dropping off parcels whose destination is on it.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">4</div>
+          <div>
+            <div class="icon-row">
+              <span class="mini-ring"></span>
+            </div>
+            <p>Each hub has a capacity ring. If it stays full too long, that hub fails &mdash; and so does the network. Reroute before that happens.</p>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <div class="item"><span class="mini-shape circle"></span> Circle hub</div>
+        <div class="item"><span class="mini-shape square"></span> Square hub</div>
+        <div class="item"><span class="mini-shape triangle"></span> Triangle hub</div>
+        <div class="item"><span class="mini-ring"></span> Over capacity</div>
+      </div>
+      <div class="footer">
+        <button class="primary" id="btn-tutorial-close">Got it &mdash; Start</button>
+      </div>
+    </div>
+  </div>
 
   <div id="overlay" class="hidden">
     <h1 id="overlay-title">Network Failure</h1>
@@ -448,6 +588,8 @@ let draggingPath = [];      // hub ids while actively drawing
 let isDragging = false;
 let lastFrameTime = null;
 let hubSpawnTimers = new Map(); // hubId -> next spawn time
+let hasSeenTutorial = false;
+let pausedBeforeTutorial = false;
 
 function layoutHubs() {
   const w = window.innerWidth;
@@ -482,7 +624,36 @@ function newGame() {
   updateHud();
   document.getElementById('overlay').classList.add('hidden');
   document.getElementById('btn-pause').textContent = 'Pause';
+
+  if (!hasSeenTutorial) {
+    showTutorial();
+  }
 }
+
+// ----- Tutorial / help overlay -----
+
+function showTutorial() {
+  pausedBeforeTutorial = state.paused;
+  state.paused = true;
+  document.getElementById('tutorial').classList.remove('hidden');
+  document.getElementById('btn-tutorial-close').textContent =
+    hasSeenTutorial ? 'Back to it' : 'Got it — Start';
+}
+
+function closeTutorial() {
+  hasSeenTutorial = true;
+  document.getElementById('tutorial').classList.add('hidden');
+  state.paused = pausedBeforeTutorial;
+  document.getElementById('btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
+}
+
+document.getElementById('btn-tutorial-close').addEventListener('click', closeTutorial);
+document.getElementById('btn-help').addEventListener('click', () => {
+  if (state.gameOver) return;
+  const overlay = document.getElementById('overlay');
+  if (!overlay.classList.contains('hidden')) return; // don't stack over pause/game-over
+  showTutorial();
+});
 
 // Demand escalates over time: interval shrinks from BASE toward FLOOR.
 function spawnIntervalFor(t) {
@@ -616,6 +787,27 @@ function formatTime(t) {
 function updateHud() {
   document.getElementById('stat-delivered').textContent = state.delivered;
   document.getElementById('stat-time').textContent = formatTime(state.time);
+  updateHint();
+}
+
+function updateHint() {
+  const el = document.getElementById('hint');
+  let text;
+  const overflowing = state.hubs.filter(h => h.overCapacitySince !== null);
+  if (overflowing.length > 0) {
+    text = '⚠ A hub is overflowing — reroute before it fails';
+    el.classList.add('warn');
+  } else if (state.lines.length === 0) {
+    text = 'Drag between hubs to draw a route · drag back over a stop to trim it';
+    el.classList.remove('warn');
+  } else if (state.delivered === 0) {
+    text = 'Carrier picks up and drops parcels automatically — redraw the route anytime';
+    el.classList.remove('warn');
+  } else {
+    text = 'Watch the capacity rings — keep every hub under the red';
+    el.classList.remove('warn');
+  }
+  if (el.textContent !== text) el.innerHTML = text;
 }
 
 function showGameOver() {
