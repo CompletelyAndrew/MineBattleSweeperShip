@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Line Load</title>
+<style>
+  :root{
+    --bg-0:#0a0e14;
+    --bg-1:#0f151f;
+    --grid:#141c29;
+    --ink:#c9d6e3;
+    --ink-dim:#5c6f84;
+    --accent:#33e6c9;
+    --accent-dim:#1a7a6b;
+    --warn:#ffb84d;
+    --danger:#ff4d6d;
+    --circle:#33e6c9;
+    --square:#ffb84d;
+    --triangle:#ff5ea8;
+    --panel:#0c1219ee;
+    --panel-border:#1f2c3d;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%; overflow:hidden;
+    background:var(--bg-0);
+    font-family:'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  #wrap{position:relative; width:100vw; height:100vh;}
+  canvas{display:block; touch-action:none; cursor:crosshair;}
+
+  #hud{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:14px 18px; pointer-events:none;
+    font-variant-numeric: tabular-nums;
+  }
+  #hud .stat-group{
+    display:flex; gap:10px; pointer-events:auto;
+  }
+  .chip{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:8px;
+    padding:8px 14px;
+    letter-spacing:0.04em;
+    backdrop-filter: blur(4px);
+  }
+  .chip .label{
+    font-size:10px; text-transform:uppercase; color:var(--ink-dim); letter-spacing:0.12em;
+  }
+  .chip .value{
+    font-size:18px; font-weight:600; color:var(--ink); margin-top:2px;
+  }
+  .chip.accent .value{ color:var(--accent); }
+
+  #controls{
+    display:flex; gap:8px; pointer-events:auto;
+  }
+  button{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    color:var(--ink);
+    border-radius:8px;
+    padding:9px 16px;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:0.03em;
+    cursor:pointer;
+    transition:border-color .15s, color .15s, background .15s;
+  }
+  button:hover{ border-color:var(--accent); color:var(--accent); }
+  button:active{ transform:translateY(1px); }
+  button.primary{ border-color:var(--accent-dim); color:var(--accent); }
+
+  #hint{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+    background:var(--panel); border:1px solid var(--panel-border); border-radius:8px;
+    padding:7px 16px; font-size:12px; color:var(--ink-dim); letter-spacing:0.03em;
+    pointer-events:none; white-space:nowrap;
+  }
+
+  #overlay{
+    position:absolute; inset:0;
+    background:rgba(8,10,15,0.82);
+    display:flex; align-items:center; justify-content:center;
+    flex-direction:column;
+    backdrop-filter: blur(3px);
+  }
+  #overlay.hidden{ display:none; }
+  #overlay h1{
+    font-size:38px; letter-spacing:0.06em; margin:0 0 6px 0;
+    color:var(--danger); text-transform:uppercase;
+  }
+  #overlay.paused-mode h1{ color:var(--accent); }
+  #overlay p.reason{
+    color:var(--ink-dim); font-size:14px; margin:0 0 22px 0; max-width:420px; text-align:center;
+  }
+  #overlay .final-stats{
+    display:flex; gap:24px; margin-bottom:26px;
+  }
+  #overlay .final-stats .stat{ text-align:center; }
+  #overlay .final-stats .stat .n{ font-size:30px; font-weight:700; color:var(--ink); }
+  #overlay .final-stats .stat .l{ font-size:11px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:0.1em; margin-top:2px; }
+
+  #title-block{
+    position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    text-align:center; pointer-events:none;
+  }
+  #title-block .t{
+    font-size:15px; font-weight:700; letter-spacing:0.22em; color:var(--ink);
+    text-transform:uppercase;
+  }
+  #title-block .t span{ color:var(--accent); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="stat-group">
+      <div class="chip accent">
+        <div class="label">Delivered</div>
+        <div class="value" id="stat-delivered">0</div>
+      </div>
+      <div class="chip">
+        <div class="label">Time</div>
+        <div class="value" id="stat-time">00:00</div>
+      </div>
+    </div>
+    <div id="controls">
+      <button id="btn-clear">Clear Route</button>
+      <button id="btn-pause">Pause</button>
+      <button id="btn-restart">Restart</button>
+    </div>
+  </div>
+
+  <div id="title-block"><div class="t">Line<span>Load</span></div></div>
+
+  <div id="hint">Drag between hubs to draw a route &middot; drag back over a stop to trim it</div>
+
+  <div id="overlay" class="hidden">
+    <h1 id="overlay-title">Network Failure</h1>
+    <p class="reason" id="overlay-reason">A hub overflowed and the network collapsed.</p>
+    <div class="final-stats">
+      <div class="stat"><div class="n" id="final-delivered">0</div><div class="l">Delivered</div></div>
+      <div class="stat"><div class="n" id="final-time">00:00</div><div class="l">Survived</div></div>
+    </div>
+    <button class="primary" id="btn-overlay-restart">Run It Back</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ===== PURE LOGIC START =====
+
+const SHAPES = ['circle', 'square', 'triangle'];
+
+const CONFIG = {
+  CARRIER_SPEED: 140,          // px / second along a route
+  CARGO_CAPACITY: 3,           // parcels a single carrier can hold
+  DEFAULT_HUB_CAPACITY: 5,     // queued parcels before a hub is "over capacity"
+  OVERFLOW_LIMIT_SECONDS: 8,   // seconds a hub may stay over capacity before game over
+  MIN_LINE_STOPS: 2,
+  MAX_LINE_STOPS: 5,
+};
+
+let _idCounter = 1;
+function nextId(prefix) {
+  return prefix + '_' + (_idCounter++);
+}
+
+function resetIdCounter() {
+  _idCounter = 1;
+}
+
+function distance(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function createHub(x, y, shape, capacity) {
+  return {
+    id: nextId('hub'),
+    x, y,
+    shape,
+    capacity: capacity || CONFIG.DEFAULT_HUB_CAPACITY,
+    queue: [],              // waiting parcels (array of parcel objects)
+    overCapacitySince: null,
+  };
+}
+
+function createLine(hubIds) {
+  return {
+    id: nextId('line'),
+    hubIds: hubIds.slice(),
+  };
+}
+
+function createCarrier(lineId, cargoCapacity) {
+  return {
+    id: nextId('carrier'),
+    lineId,
+    atHubIndex: 0,
+    direction: 1,
+    travelProgress: 0,   // 0..1 progress toward the next hub in `direction`
+    cargo: [],
+    cargoCapacity: cargoCapacity || CONFIG.CARGO_CAPACITY,
+  };
+}
+
+function createInitialState(hubs, lines, carriers) {
+  return {
+    time: 0,
+    score: 0,
+    delivered: 0,
+    paused: false,
+    gameOver: false,
+    gameOverReason: null,
+    hubs: hubs || [],
+    lines: lines || [],
+    carriers: carriers || [],
+    parcels: [],
+  };
+}
+
+function findHub(state, hubId) {
+  return state.hubs.find(h => h.id === hubId);
+}
+
+function findLine(state, lineId) {
+  return state.lines.find(l => l.id === lineId);
+}
+
+// Choose a destination shape different from the origin hub's own shape.
+function pickDestShape(originShape, rng) {
+  const rand = rng || Math.random;
+  const options = SHAPES.filter(s => s !== originShape);
+  return options[Math.floor(rand() * options.length)];
+}
+
+function spawnParcel(state, hubId, destShape, now) {
+  const hub = findHub(state, hubId);
+  if (!hub) return null;
+  const parcel = {
+    id: nextId('parcel'),
+    originHubId: hubId,
+    destShape,
+    state: 'waiting',      // waiting -> carried -> delivered
+    carrierId: null,
+    spawnedAt: now != null ? now : state.time,
+  };
+  hub.queue.push(parcel);
+  state.parcels.push(parcel);
+  return parcel;
+}
+
+// Shapes reachable (i.e. present) anywhere along a line's stops.
+function reachableShapesOnLine(state, line) {
+  const set = new Set();
+  for (const hubId of line.hubIds) {
+    const hub = findHub(state, hubId);
+    if (hub) set.add(hub.shape);
+  }
+  return set;
+}
+
+function isDestinationReachable(state, line, destShape) {
+  return reachableShapesOnLine(state, line).has(destShape);
+}
+
+// Handle pickup/dropoff logic when a carrier is sitting at a hub.
+function handleHubArrival(state, carrier, line) {
+  const hubId = line.hubIds[carrier.atHubIndex];
+  const hub = findHub(state, hubId);
+  if (!hub) return;
+
+  // Drop off any cargo destined for this hub's shape.
+  carrier.cargo = carrier.cargo.filter(parcel => {
+    if (parcel.destShape === hub.shape) {
+      parcel.state = 'delivered';
+      parcel.deliveredAt = state.time;
+      parcel.carrierId = null;
+      state.score += 1;
+      state.delivered += 1;
+      return false;
+    }
+    return true;
+  });
+
+  // Pick up waiting parcels whose destination is reachable on this line.
+  const reachable = reachableShapesOnLine(state, line);
+  let i = 0;
+  while (carrier.cargo.length < carrier.cargoCapacity && i < hub.queue.length) {
+    const parcel = hub.queue[i];
+    if (reachable.has(parcel.destShape)) {
+      hub.queue.splice(i, 1);
+      parcel.state = 'carried';
+      parcel.carrierId = carrier.id;
+      carrier.cargo.push(parcel);
+    } else {
+      i += 1;
+    }
+  }
+}
+
+// Advance one carrier along its line by dt seconds.
+function moveCarrier(state, carrier, dt) {
+  const line = findLine(state, carrier.lineId);
+  if (!line || line.hubIds.length < CONFIG.MIN_LINE_STOPS) return;
+
+  // Clamp atHubIndex in case the line was edited out from under the carrier.
+  if (carrier.atHubIndex >= line.hubIds.length) {
+    carrier.atHubIndex = line.hubIds.length - 1;
+    carrier.travelProgress = 0;
+  }
+
+  if (carrier.travelProgress === 0) {
+    handleHubArrival(state, carrier, line);
+  }
+
+  let nextIndex = carrier.atHubIndex + carrier.direction;
+  if (nextIndex < 0 || nextIndex >= line.hubIds.length) {
+    carrier.direction *= -1;
+    nextIndex = carrier.atHubIndex + carrier.direction;
+  }
+  if (nextIndex < 0 || nextIndex >= line.hubIds.length) return; // single-stop guard
+
+  const currentHub = findHub(state, line.hubIds[carrier.atHubIndex]);
+  const nextHub = findHub(state, line.hubIds[nextIndex]);
+  if (!currentHub || !nextHub) return;
+
+  const segLength = Math.max(distance(currentHub, nextHub), 1);
+  const travelTime = segLength / CONFIG.CARRIER_SPEED;
+  carrier.travelProgress += dt / travelTime;
+
+  if (carrier.travelProgress >= 1) {
+    carrier.atHubIndex = nextIndex;
+    carrier.travelProgress = 0;
+  }
+}
+
+// Returns true if this hub just tipped the game into game-over.
+function updateHubCapacity(hub, time, overflowLimitSeconds) {
+  if (hub.queue.length > hub.capacity) {
+    if (hub.overCapacitySince === null) hub.overCapacitySince = time;
+    if (time - hub.overCapacitySince >= overflowLimitSeconds) return true;
+  } else {
+    hub.overCapacitySince = null;
+  }
+  return false;
+}
+
+// Master simulation step. Pure: mutates and returns `state`.
+function tick(state, dt) {
+  if (state.gameOver || state.paused) return state;
+
+  state.time += dt;
+
+  for (const carrier of state.carriers) {
+    moveCarrier(state, carrier, dt);
+  }
+
+  for (const hub of state.hubs) {
+    if (updateHubCapacity(hub, state.time, CONFIG.OVERFLOW_LIMIT_SECONDS)) {
+      state.gameOver = true;
+      state.gameOverReason = hub.id;
+    }
+  }
+
+  return state;
+}
+
+// ----- Line editing helpers (used by UI drag interactions) -----
+
+function lineHasHub(line, hubId) {
+  return line.hubIds.indexOf(hubId) !== -1;
+}
+
+// Extend or trim a stop path as the player drags across hubs.
+// Returns a new array (does not mutate the input).
+function extendPath(path, hubId) {
+  if (path.length === 0) return [hubId];
+  const existingIndex = path.indexOf(hubId);
+  if (existingIndex !== -1) {
+    // Dragging back over an already-visited stop trims the path to that point.
+    return path.slice(0, existingIndex + 1);
+  }
+  if (path.length >= CONFIG.MAX_LINE_STOPS) return path.slice();
+  return path.concat([hubId]);
+}
+
+// Reconcile a carrier with a freshly edited line so it doesn't reference
+// a hub index that no longer exists on the line.
+function reconcileCarrierToLine(carrier, line) {
+  if (line.hubIds.length < CONFIG.MIN_LINE_STOPS) return;
+  if (carrier.atHubIndex >= line.hubIds.length) {
+    carrier.atHubIndex = 0;
+    carrier.travelProgress = 0;
+    carrier.direction = 1;
+  }
+}
+
+// ===== PURE LOGIC END =====
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    SHAPES, CONFIG,
+    resetIdCounter, nextId, distance,
+    createHub, createLine, createCarrier, createInitialState,
+    findHub, findLine, pickDestShape, spawnParcel,
+    reachableShapesOnLine, isDestinationReachable,
+    handleHubArrival, moveCarrier, updateHubCapacity, tick,
+    lineHasHub, extendPath, reconcileCarrierToLine,
+  };
+}
+
+// ===== RENDERING / DOM =====
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+const shapeColor = { circle: 'var-circle', square: 'var-square', triangle: 'var-triangle' };
+const COLORS = {
+  circle: getComputedStyle(document.documentElement).getPropertyValue('--circle').trim() || '#33e6c9',
+  square: getComputedStyle(document.documentElement).getPropertyValue('--square').trim() || '#ffb84d',
+  triangle: getComputedStyle(document.documentElement).getPropertyValue('--triangle').trim() || '#ff5ea8',
+};
+
+let state = null;
+let draggingPath = [];      // hub ids while actively drawing
+let isDragging = false;
+let lastFrameTime = null;
+let hubSpawnTimers = new Map(); // hubId -> next spawn time
+
+function layoutHubs() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cx = w / 2, cy = h / 2;
+  const rx = Math.min(w * 0.32, 340);
+  const ry = Math.min(h * 0.30, 260);
+  const shapesCycle = ['circle', 'square', 'triangle', 'circle', 'triangle'];
+  const count = 5;
+  const hubs = [];
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / count;
+    const x = cx + Math.cos(angle) * rx;
+    const y = cy + Math.sin(angle) * ry;
+    hubs.push(createHub(x, y, shapesCycle[i % shapesCycle.length]));
+  }
+  return hubs;
+}
+
+function newGame() {
+  resetIdCounter();
+  const hubs = layoutHubs();
+  state = createInitialState(hubs, [], []);
+  draggingPath = [];
+  isDragging = false;
+  lastFrameTime = null;
+  hubSpawnTimers = new Map();
+  const now = 0;
+  for (const hub of hubs) {
+    hubSpawnTimers.set(hub.id, now + spawnIntervalFor(0));
+  }
+  updateHud();
+  document.getElementById('overlay').classList.add('hidden');
+  document.getElementById('btn-pause').textContent = 'Pause';
+}
+
+// Demand escalates over time: interval shrinks from BASE toward FLOOR.
+function spawnIntervalFor(t) {
+  const BASE = 4.2, FLOOR = 1.3, RAMP = 90; // seconds to reach the floor
+  const f = Math.min(t / RAMP, 1);
+  const interval = BASE - (BASE - FLOOR) * f;
+  return interval * (0.75 + Math.random() * 0.5);
+}
+
+function hubRadius() { return 22; }
+
+function hitTestHub(x, y) {
+  for (const hub of state.hubs) {
+    if (distance(hub, { x, y }) <= hubRadius() + 8) return hub;
+  }
+  return null;
+}
+
+// ----- Input: drag to draw the single route -----
+
+function pointerPos(evt) {
+  const rect = canvas.getBoundingClientRect();
+  const p = evt.touches ? evt.touches[0] : evt;
+  return { x: p.clientX - rect.left, y: p.clientY - rect.top };
+}
+
+function onPointerDown(evt) {
+  if (state.gameOver || state.paused) return;
+  const { x, y } = pointerPos(evt);
+  const hub = hitTestHub(x, y);
+  if (!hub) return;
+  isDragging = true;
+  draggingPath = [hub.id];
+  evt.preventDefault();
+}
+
+function onPointerMove(evt) {
+  if (!isDragging) return;
+  const { x, y } = pointerPos(evt);
+  const hub = hitTestHub(x, y);
+  if (hub) {
+    draggingPath = extendPath(draggingPath, hub.id);
+  }
+  mousePos = { x, y };
+  evt.preventDefault();
+}
+
+function onPointerUp(evt) {
+  if (!isDragging) return;
+  isDragging = false;
+  if (draggingPath.length >= CONFIG.MIN_LINE_STOPS) {
+    commitLine(draggingPath);
+  }
+  draggingPath = [];
+}
+
+let mousePos = null;
+
+function commitLine(hubIds) {
+  let line;
+  if (state.lines.length > 0) {
+    line = state.lines[0];
+    line.hubIds = hubIds.slice();
+  } else {
+    line = createLine(hubIds);
+    state.lines.push(line);
+  }
+  if (state.carriers.length === 0) {
+    state.carriers.push(createCarrier(line.id, CONFIG.CARGO_CAPACITY));
+  } else {
+    for (const carrier of state.carriers) {
+      reconcileCarrierToLine(carrier, line);
+    }
+  }
+}
+
+function clearLine() {
+  state.lines = [];
+  state.carriers = [];
+  draggingPath = [];
+  isDragging = false;
+}
+
+canvas.addEventListener('mousedown', onPointerDown);
+canvas.addEventListener('mousemove', onPointerMove);
+window.addEventListener('mouseup', onPointerUp);
+canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+canvas.addEventListener('touchmove', onPointerMove, { passive: false });
+window.addEventListener('touchend', onPointerUp);
+
+// ----- Buttons -----
+
+document.getElementById('btn-clear').addEventListener('click', clearLine);
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+document.getElementById('btn-restart').addEventListener('click', () => newGame());
+// btn-overlay-restart is dual-purpose (Resume while paused / Run It Back on
+// game over), so its handler is managed entirely via the onclick property
+// below (togglePause / showGameOver / newGame) — do not also addEventListener
+// here, or both handlers fire on a single click.
+document.getElementById('btn-overlay-restart').onclick = () => newGame();
+
+function togglePause() {
+  if (state.gameOver) return;
+  state.paused = !state.paused;
+  document.getElementById('btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
+  const overlay = document.getElementById('overlay');
+  if (state.paused) {
+    overlay.classList.remove('hidden');
+    overlay.classList.add('paused-mode');
+    document.getElementById('overlay-title').textContent = 'Paused';
+    document.getElementById('overlay-reason').textContent = 'Network holding steady. Resume when ready.';
+    document.getElementById('final-delivered').textContent = state.delivered;
+    document.getElementById('final-time').textContent = formatTime(state.time);
+    document.getElementById('btn-overlay-restart').textContent = 'Resume';
+    document.getElementById('btn-overlay-restart').onclick = togglePause;
+  } else {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('paused-mode');
+    document.getElementById('btn-overlay-restart').textContent = 'Run It Back';
+    document.getElementById('btn-overlay-restart').onclick = () => newGame();
+  }
+}
+
+function formatTime(t) {
+  const total = Math.floor(t);
+  const m = Math.floor(total / 60).toString().padStart(2, '0');
+  const s = (total % 60).toString().padStart(2, '0');
+  return m + ':' + s;
+}
+
+function updateHud() {
+  document.getElementById('stat-delivered').textContent = state.delivered;
+  document.getElementById('stat-time').textContent = formatTime(state.time);
+}
+
+function showGameOver() {
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  overlay.classList.remove('paused-mode');
+  document.getElementById('overlay-title').textContent = 'Network Failure';
+  const hub = findHub(state, state.gameOverReason);
+  const shapeLabel = hub ? hub.shape : 'a hub';
+  document.getElementById('overlay-reason').textContent =
+    'The ' + shapeLabel + ' hub stayed over capacity too long and the network collapsed.';
+  document.getElementById('final-delivered').textContent = state.delivered;
+  document.getElementById('final-time').textContent = formatTime(state.time);
+  document.getElementById('btn-overlay-restart').textContent = 'Run It Back';
+  document.getElementById('btn-overlay-restart').onclick = () => newGame();
+}
+
+// ----- Spawning (RNG-driven, kept out of pure logic tick) -----
+
+function updateSpawning(dt) {
+  for (const hub of state.hubs) {
+    const due = hubSpawnTimers.get(hub.id);
+    if (state.time >= due) {
+      const destShape = pickDestShape(hub.shape);
+      spawnParcel(state, hub.id, destShape, state.time);
+      hubSpawnTimers.set(hub.id, state.time + spawnIntervalFor(state.time));
+    }
+  }
+}
+
+// ----- Main loop -----
+
+function frame(ts) {
+  if (lastFrameTime === null) lastFrameTime = ts;
+  let dt = (ts - lastFrameTime) / 1000;
+  lastFrameTime = ts;
+  dt = Math.min(dt, 0.05); // clamp for tab-switch hiccups
+
+  if (!state.paused && !state.gameOver) {
+    updateSpawning(dt);
+    tick(state, dt);
+    updateHud();
+    if (state.gameOver) showGameOver();
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ----- Rendering -----
+
+function drawGrid() {
+  const w = window.innerWidth, h = window.innerHeight;
+  ctx.fillStyle = '#0a0e14';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  const step = 42;
+  for (let x = (w / 2) % step; x < w; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = (h / 2) % step; y < h; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  // vignette
+  const grad = ctx.createRadialGradient(w/2, h/2, Math.min(w,h)*0.2, w/2, h/2, Math.max(w,h)*0.7);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawShapePath(shape, x, y, r) {
+  ctx.beginPath();
+  if (shape === 'circle') {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  } else if (shape === 'square') {
+    const s = r * 0.92;
+    ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y - s);
+    ctx.lineTo(x + s, y + s); ctx.lineTo(x - s, y + s);
+    ctx.closePath();
+  } else if (shape === 'triangle') {
+    const s = r * 1.18;
+    ctx.moveTo(x, y - s);
+    ctx.lineTo(x + s * 0.92, y + s * 0.72);
+    ctx.lineTo(x - s * 0.92, y + s * 0.72);
+    ctx.closePath();
+  }
+}
+
+function drawRoute() {
+  if (state.lines.length === 0 && draggingPath.length === 0) return;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const drawPath = (hubIds, color, width, glow) => {
+    if (hubIds.length < 2) return;
+    ctx.beginPath();
+    hubIds.forEach((id, i) => {
+      const hub = findHub(state, id);
+      if (!hub) return;
+      if (i === 0) ctx.moveTo(hub.x, hub.y);
+      else ctx.lineTo(hub.x, hub.y);
+    });
+    if (glow) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  };
+
+  if (state.lines.length > 0) {
+    drawPath(state.lines[0].hubIds, '#33e6c9', 5, true);
+  }
+  if (draggingPath.length > 0) {
+    const previewPath = mousePos && isDragging ? draggingPath : draggingPath;
+    drawPath(previewPath, 'rgba(255,255,255,0.55)', 3, false);
+    if (isDragging && mousePos && draggingPath.length > 0) {
+      const lastHub = findHub(state, draggingPath[draggingPath.length - 1]);
+      if (lastHub) {
+        ctx.beginPath();
+        ctx.moveTo(lastHub.x, lastHub.y);
+        ctx.lineTo(mousePos.x, mousePos.y);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawHubs() {
+  const r = hubRadius();
+  for (const hub of state.hubs) {
+    const color = COLORS[hub.shape];
+    const fill = hub.queue.length > hub.capacity ? '#ff4d6d' : color;
+
+    // capacity ring background
+    ctx.beginPath();
+    ctx.arc(hub.x, hub.y, r + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // capacity ring fill
+    const pct = Math.min(hub.queue.length / hub.capacity, 1);
+    if (pct > 0) {
+      ctx.beginPath();
+      ctx.arc(hub.x, hub.y, r + 10, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      let ringColor = '#33e6c9';
+      if (pct > 0.66) ringColor = '#ffb84d';
+      if (pct >= 1) ringColor = '#ff4d6d';
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // overflow pulse warning
+    if (hub.overCapacitySince !== null) {
+      const elapsed = state.time - hub.overCapacitySince;
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 8);
+      ctx.beginPath();
+      ctx.arc(hub.x, hub.y, r + 18 + pulse * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,77,109,${0.5 * (1 - pulse * 0.3)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // hub body
+    drawShapePath(hub.shape, hub.x, hub.y, r);
+    ctx.fillStyle = '#0c1219';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = fill;
+    ctx.shadowColor = fill;
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // queued parcel icons
+    const maxShown = 5;
+    const shown = Math.min(hub.queue.length, maxShown);
+    const iconR = 4.5;
+    const spacing = 11;
+    const totalW = (shown - 1) * spacing;
+    for (let i = 0; i < shown; i++) {
+      const px = hub.x - totalW / 2 + i * spacing;
+      const py = hub.y + r + 20;
+      const parcel = hub.queue[i];
+      drawShapePath(parcel.destShape, px, py, iconR);
+      ctx.fillStyle = COLORS[parcel.destShape];
+      ctx.fill();
+    }
+    if (hub.queue.length > maxShown) {
+      ctx.fillStyle = '#ff4d6d';
+      ctx.font = '600 11px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('+' + (hub.queue.length - maxShown), hub.x, hub.y + r + 38);
+    }
+  }
+}
+
+function drawCarriers() {
+  for (const carrier of state.carriers) {
+    const line = findLine(state, carrier.lineId);
+    if (!line || line.hubIds.length < 2) continue;
+    let nextIndex = carrier.atHubIndex + carrier.direction;
+    if (nextIndex < 0 || nextIndex >= line.hubIds.length) {
+      nextIndex = carrier.atHubIndex - carrier.direction;
+    }
+    const a = findHub(state, line.hubIds[carrier.atHubIndex]);
+    const b = findHub(state, line.hubIds[nextIndex]);
+    if (!a || !b) continue;
+    const t = carrier.travelProgress;
+    const x = a.x + (b.x - a.x) * t;
+    const y = a.y + (b.y - a.y) * t;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    const cw = 20, ch = 11;
+    ctx.moveTo(-cw/2, -ch/2);
+    ctx.lineTo(cw/2 - 4, -ch/2);
+    ctx.quadraticCurveTo(cw/2, -ch/2, cw/2, 0);
+    ctx.quadraticCurveTo(cw/2, ch/2, cw/2 - 4, ch/2);
+    ctx.lineTo(-cw/2, ch/2);
+    ctx.closePath();
+    ctx.fillStyle = '#0c1219';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#33e6c9';
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // cargo dots
+    const cargoCount = carrier.cargo.length;
+    for (let i = 0; i < cargoCount; i++) {
+      const ox = (i - (cargoCount - 1) / 2) * 7;
+      drawShapePath(carrier.cargo[i].destShape, x + ox, y - 16, 3);
+      ctx.fillStyle = COLORS[carrier.cargo[i].destShape];
+      ctx.fill();
+    }
+  }
+}
+
+function render() {
+  drawGrid();
+  drawRoute();
+  drawHubs();
+  drawCarriers();
+}
+
+// ----- Boot -----
+
+resizeCanvas();
+newGame();
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
