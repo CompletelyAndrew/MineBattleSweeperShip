@@ -20,6 +20,9 @@
     --triangle:#ff5ea8;
     --panel:#0c1219ee;
     --panel-border:#1f2c3d;
+    --line1:#4da3ff;
+    --line2:#b98bff;
+    --line3:#d4ff5e;
   }
   *{box-sizing:border-box;}
   html,body{
@@ -124,6 +127,33 @@
     width:34px; padding:0; font-size:15px;
   }
 
+  #line-panel{
+    position:absolute; top:46px; left:50%; transform:translateX(-50%);
+    display:flex; gap:8px; pointer-events:auto; z-index:5;
+  }
+  .line-chip{
+    display:flex; align-items:center; gap:7px;
+    background:var(--panel); border:1.5px solid var(--panel-border); border-radius:20px;
+    padding:6px 12px; font-size:12px; font-weight:600; color:var(--ink-dim);
+    cursor:pointer; user-select:none;
+    transition:border-color .15s, color .15s, box-shadow .15s;
+  }
+  .line-chip .dot{
+    width:9px; height:9px; border-radius:50%; flex:0 0 auto;
+  }
+  .line-chip:nth-child(1) .dot{ background:var(--line1); }
+  .line-chip:nth-child(2) .dot{ background:var(--line2); }
+  .line-chip:nth-child(3) .dot{ background:var(--line3); }
+  .line-chip.selected{ color:var(--ink); }
+  .line-chip.selected:nth-child(1){ border-color:var(--line1); box-shadow:0 0 8px rgba(77,163,255,0.5); }
+  .line-chip.selected:nth-child(2){ border-color:var(--line2); box-shadow:0 0 8px rgba(185,139,255,0.5); }
+  .line-chip.selected:nth-child(3){ border-color:var(--line3); box-shadow:0 0 8px rgba(212,255,94,0.5); }
+  .line-chip .clr{
+    display:none; margin-left:2px; color:var(--ink-dim); font-size:13px; line-height:1;
+  }
+  .line-chip.has-line .clr{ display:inline; }
+  .line-chip .clr:hover{ color:var(--danger); }
+
   #tutorial{
     position:absolute; inset:0;
     background:rgba(8,10,15,0.9);
@@ -215,7 +245,6 @@
     </div>
     <div id="controls">
       <button id="btn-help" title="How to play">?</button>
-      <button id="btn-clear">Clear Route</button>
       <button id="btn-pause">Pause</button>
       <button id="btn-restart">Restart</button>
     </div>
@@ -223,7 +252,13 @@
 
   <div id="title-block"><div class="t">Line<span>Load</span></div></div>
 
-  <div id="hint">Drag between hubs to draw a route &middot; drag back over a stop to trim it</div>
+  <div id="line-panel">
+    <div class="line-chip" data-slot="0"><span class="dot"></span>Line 1<span class="clr">&times;</span></div>
+    <div class="line-chip" data-slot="1"><span class="dot"></span>Line 2<span class="clr">&times;</span></div>
+    <div class="line-chip" data-slot="2"><span class="dot"></span>Line 3<span class="clr">&times;</span></div>
+  </div>
+
+  <div id="hint">Pick a line, then drag between hubs to draw it &middot; drag back over a stop to trim it</div>
 
   <div id="tutorial">
     <div class="card">
@@ -245,11 +280,11 @@
           <div class="n">2</div>
           <div>
             <div class="icon-row">
-              <span class="mini-shape circle"></span>
-              <span class="mini-arrow">&#8213;&#8213;</span>
-              <span class="mini-shape square"></span>
+              <span class="mini-shape" style="border-radius:50%;border:2px solid var(--line1);"></span>
+              <span class="mini-shape" style="border-radius:50%;border:2px solid var(--line2);"></span>
+              <span class="mini-shape" style="border-radius:50%;border:2px solid var(--line3);"></span>
             </div>
-            <p><strong>Drag from hub to hub</strong> to draw one route. Drag back over a stop you already added to trim the route.</p>
+            <p>Pick a <strong>line</strong> up top, then drag hub to hub to draw it. Drag back over a stop to trim it. Run up to 3 lines at once &mdash; a hub can serve more than one.</p>
           </div>
         </div>
         <div class="step">
@@ -258,7 +293,7 @@
             <div class="icon-row">
               <span class="mini-arrow" style="font-size:13px;">&#9654;</span>
             </div>
-            <p>A carrier shuttles back and forth along your route, automatically picking up and dropping off parcels whose destination is on it.</p>
+            <p>Each line gets its own carrier that shuttles back and forth, automatically picking up and dropping off parcels whose destination is on that line.</p>
           </div>
         </div>
         <div class="step">
@@ -307,7 +342,8 @@ const CONFIG = {
   DEFAULT_HUB_CAPACITY: 5,     // queued parcels before a hub is "over capacity"
   OVERFLOW_LIMIT_SECONDS: 8,   // seconds a hub may stay over capacity before game over
   MIN_LINE_STOPS: 2,
-  MAX_LINE_STOPS: 5,
+  MAX_LINE_STOPS: 4,
+  MAX_LINES: 3,                 // how many independent lines the player can run at once
 };
 
 let _idCounter = 1;
@@ -576,12 +612,15 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
-const shapeColor = { circle: 'var-circle', square: 'var-square', triangle: 'var-triangle' };
+function cssVar(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
 const COLORS = {
-  circle: getComputedStyle(document.documentElement).getPropertyValue('--circle').trim() || '#33e6c9',
-  square: getComputedStyle(document.documentElement).getPropertyValue('--square').trim() || '#ffb84d',
-  triangle: getComputedStyle(document.documentElement).getPropertyValue('--triangle').trim() || '#ff5ea8',
+  circle: cssVar('--circle', '#33e6c9'),
+  square: cssVar('--square', '#ffb84d'),
+  triangle: cssVar('--triangle', '#ff5ea8'),
 };
+const LINE_COLORS = [cssVar('--line1', '#4da3ff'), cssVar('--line2', '#b98bff'), cssVar('--line3', '#d4ff5e')];
 
 let state = null;
 let draggingPath = [];      // hub ids while actively drawing
@@ -590,6 +629,7 @@ let lastFrameTime = null;
 let hubSpawnTimers = new Map(); // hubId -> next spawn time
 let hasSeenTutorial = false;
 let pausedBeforeTutorial = false;
+let activeLineSlot = 0;     // which of the MAX_LINES colored lines is being drawn
 
 function layoutHubs() {
   const w = window.innerWidth;
@@ -617,11 +657,13 @@ function newGame() {
   isDragging = false;
   lastFrameTime = null;
   hubSpawnTimers = new Map();
+  activeLineSlot = 0;
   const now = 0;
   for (const hub of hubs) {
     hubSpawnTimers.set(hub.id, now + spawnIntervalFor(0));
   }
   updateHud();
+  updateLinePanel();
   document.getElementById('overlay').classList.add('hidden');
   document.getElementById('btn-pause').textContent = 'Pause';
 
@@ -629,6 +671,30 @@ function newGame() {
     showTutorial();
   }
 }
+
+// ----- Line selector chips -----
+
+function updateLinePanel() {
+  document.querySelectorAll('.line-chip').forEach(chip => {
+    const slot = Number(chip.dataset.slot);
+    const line = state.lines.find(l => l.slotIndex === slot);
+    chip.classList.toggle('selected', slot === activeLineSlot);
+    chip.classList.toggle('has-line', !!(line && line.hubIds.length > 0));
+  });
+}
+
+document.querySelectorAll('.line-chip').forEach(chip => {
+  chip.addEventListener('click', (evt) => {
+    const slot = Number(chip.dataset.slot);
+    if (evt.target.classList.contains('clr')) {
+      clearLineSlot(slot);
+      evt.stopPropagation();
+      return;
+    }
+    activeLineSlot = slot;
+    updateLinePanel();
+  });
+});
 
 // ----- Tutorial / help overlay -----
 
@@ -705,36 +771,44 @@ function onPointerUp(evt) {
   if (!isDragging) return;
   isDragging = false;
   if (draggingPath.length >= CONFIG.MIN_LINE_STOPS) {
-    commitLine(draggingPath);
+    commitLine(draggingPath, activeLineSlot);
   }
   draggingPath = [];
 }
 
 let mousePos = null;
 
-function commitLine(hubIds) {
-  let line;
-  if (state.lines.length > 0) {
-    line = state.lines[0];
-    line.hubIds = hubIds.slice();
-  } else {
+// Each of the MAX_LINES colored slots maps to at most one line + one
+// carrier. Redrawing a slot replaces that line's stops in place; the
+// carrier is reconciled rather than recreated so it keeps its cargo.
+function commitLine(hubIds, slotIndex) {
+  let line = state.lines.find(l => l.slotIndex === slotIndex);
+  if (!line) {
     line = createLine(hubIds);
+    line.slotIndex = slotIndex;
     state.lines.push(line);
+  } else {
+    line.hubIds = hubIds.slice();
   }
-  if (state.carriers.length === 0) {
+  let carrier = state.carriers.find(c => c.lineId === line.id);
+  if (!carrier) {
     state.carriers.push(createCarrier(line.id, CONFIG.CARGO_CAPACITY));
   } else {
-    for (const carrier of state.carriers) {
-      reconcileCarrierToLine(carrier, line);
-    }
+    reconcileCarrierToLine(carrier, line);
   }
+  updateLinePanel();
 }
 
-function clearLine() {
-  state.lines = [];
-  state.carriers = [];
-  draggingPath = [];
-  isDragging = false;
+function clearLineSlot(slotIndex) {
+  const line = state.lines.find(l => l.slotIndex === slotIndex);
+  if (!line) return;
+  state.lines = state.lines.filter(l => l !== line);
+  state.carriers = state.carriers.filter(c => c.lineId !== line.id);
+  if (activeLineSlot === slotIndex) {
+    draggingPath = [];
+    isDragging = false;
+  }
+  updateLinePanel();
 }
 
 canvas.addEventListener('mousedown', onPointerDown);
@@ -746,7 +820,6 @@ window.addEventListener('touchend', onPointerUp);
 
 // ----- Buttons -----
 
-document.getElementById('btn-clear').addEventListener('click', clearLine);
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 document.getElementById('btn-restart').addEventListener('click', () => newGame());
 // btn-overlay-restart is dual-purpose (Resume while paused / Run It Back on
@@ -798,10 +871,13 @@ function updateHint() {
     text = '⚠ A hub is overflowing — reroute before it fails';
     el.classList.add('warn');
   } else if (state.lines.length === 0) {
-    text = 'Drag between hubs to draw a route · drag back over a stop to trim it';
+    text = 'Pick a line, then drag between hubs to draw it · drag back over a stop to trim it';
     el.classList.remove('warn');
   } else if (state.delivered === 0) {
-    text = 'Carrier picks up and drops parcels automatically — redraw the route anytime';
+    text = 'Carriers pick up and drop parcels automatically — pick another line to add coverage';
+    el.classList.remove('warn');
+  } else if (state.lines.length < CONFIG.MAX_LINES) {
+    text = 'Watch the capacity rings — add another line if a hub can\'t keep up';
     el.classList.remove('warn');
   } else {
     text = 'Watch the capacity rings — keep every hub under the red';
@@ -924,23 +1000,26 @@ function drawRoute() {
     ctx.shadowBlur = 0;
   };
 
-  if (state.lines.length > 0) {
-    drawPath(state.lines[0].hubIds, '#33e6c9', 5, true);
+  for (const line of state.lines) {
+    if (isDragging && line.slotIndex === activeLineSlot) continue; // covered by the live preview below
+    drawPath(line.hubIds, LINE_COLORS[line.slotIndex], 5, true);
   }
   if (draggingPath.length > 0) {
-    const previewPath = mousePos && isDragging ? draggingPath : draggingPath;
-    drawPath(previewPath, 'rgba(255,255,255,0.55)', 3, false);
+    const previewColor = LINE_COLORS[activeLineSlot];
+    drawPath(draggingPath, previewColor, 5, true);
     if (isDragging && mousePos && draggingPath.length > 0) {
       const lastHub = findHub(state, draggingPath[draggingPath.length - 1]);
       if (lastHub) {
         ctx.beginPath();
         ctx.moveTo(lastHub.x, lastHub.y);
         ctx.lineTo(mousePos.x, mousePos.y);
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.strokeStyle = previewColor;
+        ctx.globalAlpha = 0.5;
         ctx.lineWidth = 3;
         ctx.setLineDash([6, 6]);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -1033,6 +1112,7 @@ function drawCarriers() {
     const x = a.x + (b.x - a.x) * t;
     const y = a.y + (b.y - a.y) * t;
     const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const lineColor = LINE_COLORS[line.slotIndex];
 
     ctx.save();
     ctx.translate(x, y);
@@ -1046,9 +1126,9 @@ function drawCarriers() {
     ctx.lineTo(-cw/2, ch/2);
     ctx.closePath();
     ctx.fillStyle = '#0c1219';
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = lineColor;
     ctx.lineWidth = 2;
-    ctx.shadowColor = '#33e6c9';
+    ctx.shadowColor = lineColor;
     ctx.shadowBlur = 12;
     ctx.fill();
     ctx.stroke();

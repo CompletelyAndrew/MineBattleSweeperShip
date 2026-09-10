@@ -287,6 +287,86 @@ check('extendPath trims the path when dragging back over an earlier stop', () =>
 });
 
 // ---------------------------------------------------------------------
+// 4. Multi-line rules (multiple simultaneous lines/carriers)
+// ---------------------------------------------------------------------
+
+console.log('\n4. Multi-line rules');
+
+check('two independent lines each deliver on their own coverage', () => {
+  freshScenario();
+  const hubA = Logic.createHub(0, 0, 'circle');
+  const hubB = Logic.createHub(200, 0, 'square');
+  const hubD = Logic.createHub(600, 0, 'circle');
+  const hubE = Logic.createHub(800, 0, 'square');
+  const state = Logic.createInitialState([hubA, hubB, hubD, hubE], [], []);
+
+  const line1 = Logic.createLine([hubA.id, hubB.id]);
+  const line2 = Logic.createLine([hubD.id, hubE.id]);
+  state.lines.push(line1, line2);
+  state.carriers.push(Logic.createCarrier(line1.id, 3));
+  state.carriers.push(Logic.createCarrier(line2.id, 3));
+
+  const p1 = Logic.spawnParcel(state, hubA.id, 'square', 0);
+  const p2 = Logic.spawnParcel(state, hubD.id, 'square', 0);
+
+  runFor(state, 15);
+
+  assertEqual(p1.state, 'delivered', 'line 1 parcel should deliver via its own carrier');
+  assertEqual(p2.state, 'delivered', 'line 2 parcel should deliver via its own carrier');
+  assertEqual(state.delivered, 2, 'both independent lines should count toward delivered total');
+});
+
+check('a hub shared by two lines is served by whichever line covers the destination', () => {
+  freshScenario();
+  const hubA = Logic.createHub(0, 0, 'circle');
+  const hubB = Logic.createHub(200, 0, 'square');   // interchange: on both lines
+  const hubC = Logic.createHub(400, 0, 'triangle');
+  const state = Logic.createInitialState([hubA, hubB, hubC], [], []);
+
+  const line1 = Logic.createLine([hubA.id, hubB.id]);   // reachable shapes: circle, square
+  const line2 = Logic.createLine([hubB.id, hubC.id]);   // reachable shapes: square, triangle
+  state.lines.push(line1, line2);
+  const carrier1 = Logic.createCarrier(line1.id, 3);
+  const carrier2 = Logic.createCarrier(line2.id, 3);
+  state.carriers.push(carrier1, carrier2);
+
+  // Parcel waits at the shared hub for a shape only line2 can reach.
+  const parcel = Logic.spawnParcel(state, hubB.id, 'triangle', 0);
+
+  runFor(state, 15);
+
+  assertEqual(parcel.state, 'delivered', 'shared-hub parcel should be delivered by the line that covers it');
+  assert(carrier1.cargo.indexOf(parcel) === -1, 'the line that cannot reach the destination should never carry it');
+});
+
+check('clearing one line does not disrupt deliveries on another', () => {
+  freshScenario();
+  const hubA = Logic.createHub(0, 0, 'circle');
+  const hubB = Logic.createHub(200, 0, 'square');
+  const hubD = Logic.createHub(600, 0, 'circle');
+  const hubE = Logic.createHub(800, 0, 'square');
+  const state = Logic.createInitialState([hubA, hubB, hubD, hubE], [], []);
+
+  const line1 = Logic.createLine([hubA.id, hubB.id]);
+  const line2 = Logic.createLine([hubD.id, hubE.id]);
+  state.lines.push(line1, line2);
+  const carrier1 = Logic.createCarrier(line1.id, 3);
+  const carrier2 = Logic.createCarrier(line2.id, 3);
+  state.carriers.push(carrier1, carrier2);
+
+  // Simulate the player clearing line 2 (as the UI's clearLineSlot does).
+  state.lines = state.lines.filter(l => l !== line2);
+  state.carriers = state.carriers.filter(c => c !== carrier2);
+
+  const parcel = Logic.spawnParcel(state, hubA.id, 'square', 0);
+  runFor(state, 15);
+
+  assertEqual(parcel.state, 'delivered', 'line 1 should keep working after line 2 is cleared');
+  assertEqual(state.lines.length, 1, 'only line 1 should remain');
+  assertEqual(state.carriers.length, 1, 'only line 1\'s carrier should remain');
+});
+
+// ---------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------
 
